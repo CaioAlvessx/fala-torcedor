@@ -13,7 +13,7 @@ principal() {
     sudo apt-get update
     sudo apt-get install -y postgresql git curl
   fi
-  sudo systemctl enable --now postgresql
+  sudo systemctl enable --now postgresql 2>/dev/null || sudo service postgresql start
 
   echo "==> 2/5 Preparando o banco (usuario postgres / senha postgres)..."
   sudo -u postgres psql -q -c "ALTER USER postgres PASSWORD 'postgres';"

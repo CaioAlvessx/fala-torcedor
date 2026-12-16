@@ -9,7 +9,8 @@ principal() {
   PASTA="$HOME/fala-torcedor"
 
   echo "==> 1/5 Instalando o PostgreSQL e o git (vai pedir sua senha do Ubuntu)..."
-  if ! command -v psql >/dev/null || ! command -v git >/dev/null || ! command -v curl >/dev/null; then
+  # Confere o SERVIDOR do PostgreSQL (o programa postgres), nao so o cliente psql.
+  if ! ls /usr/lib/postgresql/*/bin/postgres >/dev/null 2>&1 || ! command -v git >/dev/null || ! command -v curl >/dev/null; then
     sudo apt-get update
     sudo apt-get install -y postgresql git curl
   fi

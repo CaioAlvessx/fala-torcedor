@@ -20,7 +20,7 @@ fi
 cat > compose.start.yaml <<'YAML'
 services:
   db:
-    image: "${FALA_TORCEDOR_IMAGE}"
+    image: '${FALA_TORCEDOR_IMAGE}'
     environment:
       POSTGRES_DB: fala_torcedor
       POSTGRES_USER: postgres
@@ -37,7 +37,7 @@ services:
 volumes:
   postgres_data:
     external: true
-    name: "${FALA_TORCEDOR_VOLUME}"
+    name: '${FALA_TORCEDOR_VOLUME}'
 YAML
 
 fala_compose=(docker compose -p "$fala_project" -f compose.start.yaml)

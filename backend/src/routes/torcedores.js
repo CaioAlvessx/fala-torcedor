@@ -7,9 +7,10 @@ export const torcedores = Router();
 const torcedorSelect = `
   SELECT t.id, t.nome, t.cpf,
          to_char(t.data_nascimento, 'YYYY-MM-DD') AS data_nascimento,
-         t.equipe_id, e.nome AS equipe_nome, e.serie AS equipe_serie
+         t.equipe_id, e.nome AS equipe_nome, s.nome AS equipe_serie
   FROM torcedor t
   JOIN equipe e ON e.id = t.equipe_id
+  JOIN serie s ON s.id = e.serie_id
 `;
 
 torcedores.get('/', async (_req, res) => {

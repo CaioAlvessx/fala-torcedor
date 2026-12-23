@@ -1,18 +1,19 @@
 # Fala Torcedor ⚽
 
-Aplicação de cadastro e gestão de **torcedores e equipes**, com frontend em **React**, API em **Node.js / Express** e persistência em **PostgreSQL**.
+Aplicação de cadastro e gestão de **torcedores, equipes e séries**, com frontend em **React**, API em **Node.js / Express** e persistência em **PostgreSQL**.
 
-Desenvolvida a partir do exercício de CRUD: a interface conversa com o backend e o backend consulta duas tabelas relacionadas no banco. O projeto prioriza código legível, SQL explícito e uma estrutura pequena, adequada para estudo e apresentação em um processo de estágio.
+Desenvolvida a partir do exercício de CRUD: a interface conversa com o backend e o backend consulta três tabelas relacionadas no banco. O projeto prioriza código legível, SQL explícito e uma estrutura pequena, adequada para estudo e apresentação em um processo de estágio.
 
 ## Funcionalidades
 
 - Cadastrar, listar, consultar, editar e excluir torcedores e equipes.
-- Vincular cada torcedor a uma equipe existente.
+- Cadastrar, renomear e excluir séries. Nenhuma vem pronta: o cadastro de equipes só é liberado depois da primeira série.
+- Vincular cada equipe a uma série cadastrada e cada torcedor a uma equipe existente.
 - Buscar torcedores por nome ou CPF, buscar equipes por nome e filtrar as listas.
 - Mostrar contagem de cadastros e de torcedores por equipe.
 - Ver, no botão **Séries**, o total de equipes e torcedores de cada série e abrir as equipes daquela série.
 - Validar CPF (incluindo dígitos verificadores), datas, nomes e série.
-- Impedir CPF e nomes de equipe duplicados e exclusão de equipes vinculadas.
+- Impedir CPF, nomes de equipe e nomes de série duplicados e exclusão de equipes ou séries vinculadas.
 - Exibir estados de carregamento, listas vazias, erros e confirmação de exclusão.
 - Usar interface responsiva com formulários acessíveis por teclado.
 - Consultar os detalhes de um cadastro, acessar a torcida de uma equipe e confirmar o descarte de alterações não salvas.
@@ -45,7 +46,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Cadastre primeiro uma equipe, depois um torcedor. O banco começa vazio: não há dados pessoais ou cadastros fictícios automáticos. Os dados permanecem no volume `postgres_data` entre reinicializações. `docker compose stop` interrompe o banco sem remover os dados.
+Cadastre primeiro uma série, depois uma equipe e, por fim, um torcedor. O banco começa vazio: não há dados pessoais ou cadastros fictícios automáticos. Os dados permanecem no volume `postgres_data` entre reinicializações. `docker compose stop` interrompe o banco sem remover os dados.
 
 ### Ver as tabelas no pgAdmin
 
@@ -57,7 +58,7 @@ Abra **http://localhost:5050**. O servidor **Fala Torcedor** já vem configurado
 
 ### Sem Docker
 
-Crie um banco chamado `fala_torcedor` no seu PostgreSQL e ajuste `DATABASE_URL` no `.env` com usuário, senha, host e porta. Execute `npm run setup` e `npm run dev` normalmente. Se o PostgreSQL já responde, a preparação usa essa conexão sem executar Docker. Não é preciso executar o SQL manualmente: a migração lê `database/schema.sql` e cria as tabelas. A migração pode ser repetida sem apagar cadastros, mas não modifica tabelas já existentes se você alterar o esquema no futuro.
+Crie um banco chamado `fala_torcedor` no seu PostgreSQL e ajuste `DATABASE_URL` no `.env` com usuário, senha, host e porta. Execute `npm run setup` e `npm run dev` normalmente. Se o PostgreSQL já responde, a preparação usa essa conexão sem executar Docker. Não é preciso executar o SQL manualmente: a migração lê `database/schema.sql` e cria as tabelas. A migração pode ser repetida sem apagar cadastros, mas não modifica tabelas já existentes se você alterar o esquema no futuro. A exceção é a série das equipes: bancos antigos, que a guardavam como texto (`A`, `B`...), são convertidos automaticamente, criando somente as séries em uso (`Série A`, `Série B`...).
 
 O Docker só é iniciado automaticamente para `postgresql://postgres:postgres@localhost:5432/fala_torcedor` (também aceita os endereços de loopback equivalentes). Conexões personalizadas devem apontar para um banco já criado e em execução.
 
@@ -116,17 +117,23 @@ O build gera `frontend/dist`. Para inspecioná-lo localmente, mantenha a API rod
 
 | Tabela     | Campos                                              |
 | ---------- | --------------------------------------------------- |
-| `equipe`   | `id`, `nome`, `data_fundacao`, `serie`              |
+| `serie`    | `id`, `nome`                                        |
+| `equipe`   | `id`, `nome`, `data_fundacao`, `serie_id`           |
 | `torcedor` | `id`, `nome`, `cpf`, `data_nascimento`, `equipe_id` |
 
 ```mermaid
 erDiagram
+    SERIE ||--o{ EQUIPE : agrupa
     EQUIPE ||--o{ TORCEDOR : possui
+    SERIE {
+        int id PK
+        varchar nome UK
+    }
     EQUIPE {
         int id PK
         varchar nome UK
         date data_fundacao
-        varchar serie
+        int serie_id FK
     }
     TORCEDOR {
         int id PK
@@ -137,7 +144,7 @@ erDiagram
     }
 ```
 
-Os campos foram interpretados da foto do enunciado. Foram adicionados IDs para identificar registros e `equipe_id` para representar a relação. Cada torcedor possui uma equipe; uma equipe pode ter zero ou vários torcedores. Série aceita `A`, `B`, `C`, `D` e `Sem série`, sem depender de uma temporada específica. O nome da equipe é único sem distinguir maiúsculas de minúsculas. O CPF é guardado como texto de 11 dígitos para preservar zeros à esquerda.
+Os campos foram interpretados da foto do enunciado. Foram adicionados IDs para identificar registros e `equipe_id` para representar a relação. Cada torcedor possui uma equipe; uma equipe pode ter zero ou vários torcedores. Cada equipe pertence a uma série (`serie_id`), e as séries são cadastradas livremente, com nomes de 1 a 50 caracteres. Os nomes de equipe e de série são únicos sem distinguir maiúsculas de minúsculas. O CPF é guardado como texto de 11 dígitos para preservar zeros à esquerda.
 
 ## API
 
@@ -146,6 +153,11 @@ Prefixo: `/api`. Requisições e respostas usam JSON, exceto exclusão bem-suced
 | Método | Rota              | Operação                              |
 | ------ | ----------------- | ------------------------------------- |
 | GET    | `/health`         | Verificar conexão com o banco         |
+| GET    | `/series`         | Listar séries e seus totais           |
+| GET    | `/series/:id`     | Consultar uma série                   |
+| POST   | `/series`         | Cadastrar série                       |
+| PUT    | `/series/:id`     | Renomear série                        |
+| DELETE | `/series/:id`     | Excluir série sem equipes             |
 | GET    | `/equipes`        | Listar equipes e total de torcedores  |
 | GET    | `/equipes/:id`    | Consultar uma equipe                  |
 | POST   | `/equipes`        | Cadastrar equipe                      |
@@ -157,10 +169,10 @@ Prefixo: `/api`. Requisições e respostas usam JSON, exceto exclusão bem-suced
 | PUT    | `/torcedores/:id` | Atualizar todos os campos do torcedor |
 | DELETE | `/torcedores/:id` | Excluir torcedor                      |
 
-Exemplo de corpo para equipe:
+Para série, envie somente `nome`. Exemplo de corpo para equipe, em que `serie_id` é o ID retornado ao cadastrar a série:
 
 ```json
-{ "nome": "Equipe Exemplo", "data_fundacao": "1950-05-10", "serie": "A" }
+{ "nome": "Equipe Exemplo", "data_fundacao": "1950-05-10", "serie_id": 1 }
 ```
 
 Para torcedor, envie `nome`, `cpf` (um CPF de teste válido), `data_nascimento` (`YYYY-MM-DD`) e `equipe_id` (o ID retornado ao cadastrar a equipe). Não use dados reais para demonstrações.
@@ -172,7 +184,7 @@ Status: `200` consulta/edição, `201` criação (retorna `{ "id": ... }`), `204
 ```text
 backend/
   src/app.js          Configuração do Express e montagem das rotas
-  src/routes/         CRUD de equipes e torcedores
+  src/routes/         CRUD de séries, equipes e torcedores
   src/middleware/     Tradução dos erros para respostas HTTP
   src/db.js           Conexão com o PostgreSQL
   src/config.js       Leitura de .env e validação das configurações

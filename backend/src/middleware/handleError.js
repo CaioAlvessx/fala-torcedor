@@ -12,18 +12,25 @@ export function handleError(error, req, res, _next) {
     });
   }
   if (error.code === '23505') {
-    const message =
-      error.constraint === 'torcedor_cpf_key'
-        ? 'Este CPF já está cadastrado.'
-        : 'Já existe uma equipe com esse nome.';
-    return res.status(409).json({ erro: message });
+    const messages = {
+      torcedor_cpf_key: 'Este CPF já está cadastrado.',
+      serie_nome_unico: 'Já existe uma série com esse nome.'
+    };
+    return res
+      .status(409)
+      .json({ erro: messages[error.constraint] || 'Já existe uma equipe com esse nome.' });
   }
 
   if (['23503', '23001'].includes(error.code)) {
-    const message =
-      req.method === 'DELETE'
-        ? 'Esta equipe possui torcedores. Transfira ou exclua os torcedores antes de excluir a equipe.'
-        : 'A equipe selecionada não existe mais. Atualize a página.';
+    const isSerie = error.constraint === 'equipe_serie_fk';
+    let message;
+    if (req.method === 'DELETE') {
+      message = isSerie
+        ? 'Esta série possui equipes. Transfira ou exclua as equipes antes de excluir a série.'
+        : 'Esta equipe possui torcedores. Transfira ou exclua os torcedores antes de excluir a equipe.';
+    } else {
+      message = `A ${isSerie ? 'série' : 'equipe'} selecionada não existe mais. Atualize a página.`;
+    }
     return res.status(409).json({ erro: message });
   }
 

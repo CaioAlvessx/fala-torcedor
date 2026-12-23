@@ -14,16 +14,18 @@
 
 | Letra | Significado | Na interface                   | Na API | No SQL |
 | ----- | ----------- | ------------------------------ | ------ | ------ |
-| C     | Create      | Novo torcedor/equipe           | POST   | INSERT |
+| C     | Create      | Novo torcedor/equipe/série     | POST   | INSERT |
 | R     | Read        | Listas e busca                 | GET    | SELECT |
 | U     | Update      | Botão de lápis                 | PUT    | UPDATE |
 | D     | Delete      | Botão de lixeira e confirmação | DELETE | DELETE |
 
 A busca da tela filtra os registros já carregados no navegador. Ela não cria uma nova consulta SQL.
 
-## Por que existem duas tabelas?
+## Por que existem três tabelas?
 
 Uma equipe pode ter muitos torcedores. Repetir todos os dados da equipe em cada torcedor causaria duplicação. Guardamos a equipe uma vez e colocamos seu ID no campo `equipe_id` do torcedor. Essa coluna é uma chave estrangeira. O `JOIN` reúne as duas tabelas na consulta para mostrar o nome da equipe junto do torcedor.
+
+A mesma ideia vale para as séries: cada série é guardada uma vez na tabela `serie`, e a equipe aponta para ela em `serie_id`. Por isso é preciso cadastrar uma série antes da primeira equipe, e uma série com equipes não pode ser excluída.
 
 ## Conceitos para revisar
 
@@ -41,12 +43,12 @@ Uma equipe pode ter muitos torcedores. Repetir todos os dados da equipe em cada 
 ## Roteiro de demonstração
 
 1. Mostre as listas vazias.
-2. Cadastre duas equipes e um torcedor com CPF fictício válido.
+2. Mostre que as equipes estão bloqueadas, cadastre uma série e depois duas equipes e um torcedor com CPF fictício válido.
 3. Busque pelo nome e filtre pela equipe.
 4. Edite o torcedor e troque sua equipe.
 5. Tente repetir o CPF e mostre a mensagem.
 6. Tente excluir a equipe com torcedor e explique a chave estrangeira.
-7. Exclua o torcedor, depois a equipe.
+7. Exclua o torcedor, depois a equipe e a série.
 8. Reinicie a aplicação e explique que os dados ficam no PostgreSQL.
 
 Leia o código e execute cada etapa antes da entrevista. É melhor explicar com suas palavras o que você entende e dizer onde teve ajuda do que afirmar domínio de algo que ainda está aprendendo.

@@ -424,7 +424,7 @@ tbody tr:hover {
   border: 1px solid #dfe7ec;
   border-radius: 4px;
   background: #f4f7f9;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .count-link {
   border: 0;

@@ -50,12 +50,13 @@ export function validate(body, tipo) {
   if (!body || typeof body !== 'object' || Array.isArray(body))
     throw new HttpError(400, 'Envie um objeto JSON.');
   const nome = typeof body.nome === 'string' ? body.nome.trim() : '';
-  if (nome.length < 2 || nome.length > 100 || nome.includes('\u0000'))
-    throw new HttpError(400, 'O nome deve ter entre 2 e 100 caracteres.');
+  // Séries podem ter um nome curto, como "A".
+  const [min, max] = tipo === 'serie' ? [1, 50] : [2, 100];
+  if (nome.length < min || nome.length > max || nome.includes('\u0000'))
+    throw new HttpError(400, `O nome deve ter entre ${min} e ${max} caracteres.`);
+  if (tipo === 'serie') return [nome];
   if (tipo === 'equipe') {
-    if (!['A', 'B', 'C', 'D', 'Sem série'].includes(body.serie))
-      throw new HttpError(400, 'Escolha uma série válida.');
-    return [nome, dataValida(body.data_fundacao, 'A data de fundação'), body.serie];
+    return [nome, dataValida(body.data_fundacao, 'A data de fundação'), parseId(body.serie_id)];
   }
   const cpf = typeof body.cpf === 'string' ? body.cpf.replace(/[.\-\s]/g, '') : '';
   if (!cpfValido(cpf)) throw new HttpError(400, 'Informe um CPF válido.');

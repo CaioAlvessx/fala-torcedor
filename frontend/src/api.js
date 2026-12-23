@@ -49,14 +49,3 @@ export function matchesSearch(value, query, cpf = false) {
   }
   return normalize(value).includes(normalize(search));
 }
-
-export function summarizeSeries(series, teams) {
-  return series.map(serie => {
-    const inSeries = teams.filter(team => team.serie === serie);
-    return {
-      serie,
-      equipes: inSeries.length,
-      torcedores: inSeries.reduce((total, team) => total + team.total_torcedores, 0)
-    };
-  });
-}

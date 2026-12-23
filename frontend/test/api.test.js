@@ -1,13 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  api,
-  formatCpf,
-  formatDate,
-  localToday,
-  matchesSearch,
-  summarizeSeries
-} from '../src/api.js';
+import { api, formatCpf, formatDate, localToday, matchesSearch } from '../src/api.js';
 
 test('formata CPF completo ou parcial sem perder zeros à esquerda', () => {
   assert.equal(formatCpf('01234567890'), '012.345.678-90');
@@ -71,17 +64,4 @@ test('API permite cancelar chamadas e limita a espera pelo servidor', async t =>
   timeout.abort(new DOMException('timeout', 'TimeoutError'));
   t.mock.method(AbortSignal, 'timeout', () => timeout.signal);
   await assert.rejects(api('/equipes'), /demorou para responder/);
-});
-
-test('resume equipes e torcedores por série, incluindo séries vazias', () => {
-  const teams = [
-    { serie: 'A', total_torcedores: 2 },
-    { serie: 'A', total_torcedores: 3 },
-    { serie: 'Sem série', total_torcedores: 0 }
-  ];
-  assert.deepEqual(summarizeSeries(['A', 'B', 'Sem série'], teams), [
-    { serie: 'A', equipes: 2, torcedores: 5 },
-    { serie: 'B', equipes: 0, torcedores: 0 },
-    { serie: 'Sem série', equipes: 1, torcedores: 0 }
-  ]);
 });

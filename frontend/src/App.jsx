@@ -14,26 +14,50 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { api, formatCpf, formatDate, localToday, matchesSearch, summarizeSeries } from './api';
+import { api, formatCpf, formatDate, localToday, matchesSearch } from './api';
 
-const series = ['A', 'B', 'C', 'D', 'Sem série'];
 const emptyFan = { nome: '', cpf: '', data_nascimento: '', equipe_id: '' };
-const emptyTeam = { nome: '', data_fundacao: '', serie: 'A' };
+const emptyTeam = { nome: '', data_fundacao: '', serie_id: '' };
+const emptySeries = { nome: '' };
+const emptyForms = { torcedores: emptyFan, equipes: emptyTeam, series: emptySeries };
 const labels = { torcedores: 'Torcedores', equipes: 'Equipes', series: 'Séries' };
 const descriptions = {
   torcedores: 'Consulte os torcedores, atualize seus dados e organize os vínculos com as equipes.',
   equipes: 'Mantenha os dados dos clubes e acompanhe os torcedores de cada equipe.',
-  series: 'Veja quantas equipes e torcedores há em cada série e abra a lista de equipes.'
+  series: 'Cadastre as séries disponíveis para as equipes e veja os totais de cada uma.'
 };
-const serieName = serie => (serie === 'Sem série' ? serie : `Série ${serie}`);
+// Nomes usados em botões, títulos e avisos. "end" é a terminação de gênero.
+const texts = {
+  torcedores: { name: 'torcedor', title: 'Torcedor', create: 'Novo torcedor', end: 'o' },
+  equipes: { name: 'equipe', title: 'Equipe', create: 'Nova equipe', end: 'a' },
+  series: { name: 'série', title: 'Série', create: 'Nova série', end: 'a' }
+};
 
 function formValues(entity, record) {
-  const fields = entity === 'torcedores' ? emptyFan : emptyTeam;
   return Object.fromEntries(
-    Object.entries(fields).map(([key, fallback]) => {
+    Object.entries(emptyForms[entity]).map(([key, fallback]) => {
       const value = String(record?.[key] ?? fallback);
       return [key, key === 'cpf' ? formatCpf(value) : value];
     })
+  );
+}
+
+function RowActions({ record, onEdit, onDelete }) {
+  return (
+    <div className="row-actions">
+      <button className="row-action" aria-label={`Editar ${record.nome}`} onClick={onEdit}>
+        <Pencil size={15} />
+        <span>Editar</span>
+      </button>
+      <button
+        className="row-action delete"
+        aria-label={`Excluir ${record.nome}`}
+        onClick={onDelete}
+      >
+        <Trash2 size={15} />
+        <span>Excluir</span>
+      </button>
+    </div>
   );
 }
 
@@ -41,6 +65,7 @@ export default function App() {
   const [page, setPage] = useState('torcedores');
   const [fans, setFans] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [series, setSeries] = useState([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -59,6 +84,9 @@ export default function App() {
   const isTeam = page === 'equipes';
   const isSeries = page === 'series';
   const modalIsFan = modal?.entity === 'torcedores';
+  const modalIsSeries = modal?.entity === 'series';
+  // Uma equipe precisa de uma série e um torcedor precisa de uma equipe.
+  const target = !series.length ? 'series' : isFan && !teams.length ? 'equipes' : page;
   const dirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
   async function load() {
@@ -69,15 +97,17 @@ export default function App() {
     setLoadError('');
     try {
       const options = { signal: request.signal };
-      const [newFans, newTeams] = await Promise.all([
+      const [newFans, newTeams, newSeries] = await Promise.all([
         api('/torcedores', options),
-        api('/equipes', options)
+        api('/equipes', options),
+        api('/series', options)
       ]);
       if (request.signal.aborted) return;
-      if (!Array.isArray(newFans) || !Array.isArray(newTeams))
+      if (![newFans, newTeams, newSeries].every(Array.isArray))
         throw new Error('Resposta inesperada da API. Tente atualizar os cadastros.');
       setFans(newFans);
       setTeams(newTeams);
+      setSeries(newSeries);
     } catch (error) {
       if (!request.signal.aborted) setLoadError(error.message);
     } finally {
@@ -155,12 +185,8 @@ export default function App() {
   }
 
   function create() {
-    if (isFan && teams.length === 0) {
-      navigate('equipes');
-      open('form', null, 'equipes');
-      return;
-    }
-    open('form');
+    if (target !== page) navigate(target);
+    open('form', null, target);
   }
 
   function field(event) {
@@ -184,7 +210,7 @@ export default function App() {
       });
       setModal(null);
       setNotice(
-        `${entity === 'torcedores' ? 'Torcedor' : 'Equipe'} ${record ? 'atualizado' : 'cadastrado'} com sucesso.`
+        `${texts[entity].title} ${record ? 'atualizad' : 'cadastrad'}${texts[entity].end} com sucesso.`
       );
       await load();
     } catch (error) {
@@ -201,7 +227,8 @@ export default function App() {
     try {
       await api(`/${modal.entity}/${modal.record.id}`, { method: 'DELETE' });
       setModal(null);
-      setNotice(`${modalIsFan ? 'Torcedor excluído' : 'Equipe excluída'} com sucesso.`);
+      const { title, end } = texts[modal.entity];
+      setNotice(`${title} excluíd${end} com sucesso.`);
       await load();
     } catch (error) {
       setFormError(error.message);
@@ -215,17 +242,22 @@ export default function App() {
     navigate('torcedores', team.id);
   }
 
-  const allRecords = isFan ? fans : teams;
+  function viewTeams(serie) {
+    close(true);
+    navigate('equipes', serie.id);
+  }
+
+  const allRecords = isSeries ? series : isFan ? fans : teams;
   const records = allRecords
     .filter(
       record =>
         matchesSearch(record.nome, query) ||
         (isFan && query.trim() && matchesSearch(record.cpf, query, true))
     )
-    .filter(record => !filter || String(isFan ? record.equipe_id : record.serie) === filter);
+    .filter(record => !filter || String(isFan ? record.equipe_id : record.serie_id) === filter);
   const filtered = !!(query.trim() || filter);
-  const blockedDelete =
-    modal?.kind === 'delete' && !modalIsFan && modal.record.total_torcedores > 0;
+  const linked = modalIsSeries ? modal.record?.total_equipes : modal?.record?.total_torcedores;
+  const blockedDelete = modal?.kind === 'delete' && !modalIsFan && linked > 0;
 
   return (
     <div className="app-shell">
@@ -267,7 +299,7 @@ export default function App() {
             aria-current={isSeries ? 'page' : undefined}
             onClick={() => navigate('series')}
           >
-            <Layers size={18} /> Séries <span>{series.length}</span>
+            <Layers size={18} /> Séries <span>{loading || loadError ? '—' : series.length}</span>
           </button>
         </nav>
       </div>
@@ -281,16 +313,10 @@ export default function App() {
             <h1 id="registry-title">{labels[page]}</h1>
             <p className="page-description">{descriptions[page]}</p>
           </div>
-          {!isSeries && (
-            <button className="primary" disabled={loading || !!loadError} onClick={create}>
-              <Plus size={18} />
-              {isFan
-                ? teams.length
-                  ? 'Novo torcedor'
-                  : 'Cadastrar primeira equipe'
-                : 'Nova equipe'}
-            </button>
-          )}
+          <button className="primary" disabled={loading || !!loadError} onClick={create}>
+            <Plus size={18} />
+            {target === page ? texts[page].create : `Cadastrar primeira ${texts[target].name}`}
+          </button>
         </section>
 
         <div className="notice-slot" role="status">
@@ -317,9 +343,7 @@ export default function App() {
           <div className="registry-toolbar">
             <div className="registry-title">
               <h2>
-                {isSeries
-                  ? 'Equipes por série'
-                  : `${labels[page]} ${isFan ? 'cadastrados' : 'cadastradas'}`}
+                {labels[page]} {isFan ? 'cadastrados' : 'cadastradas'}
               </h2>
               <span>{loading || loadError ? '—' : allRecords.length}</span>
             </div>
@@ -336,6 +360,16 @@ export default function App() {
                 Tentar novamente
               </button>
             </div>
+          ) : isSeries && !loading && !series.length ? (
+            <div className="empty-state">
+              <Layers size={30} strokeWidth={1.5} />
+              <h3>Nenhuma série cadastrada</h3>
+              <p>Cadastre a primeira série para liberar o cadastro de equipes.</p>
+              <button className="secondary" onClick={create}>
+                <Plus size={17} />
+                Cadastrar série
+              </button>
+            </div>
           ) : isSeries ? (
             <div className="table-scroll">
               <table>
@@ -344,33 +378,44 @@ export default function App() {
                     <th scope="col">Série</th>
                     <th scope="col">Equipes</th>
                     <th scope="col">Torcedores</th>
+                    <th scope="col" className="actions-heading">
+                      Ações
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="3" className="table-message">
+                      <td colSpan="4" className="table-message">
                         <LoaderCircle size={20} className="spin" />
                         Carregando séries…
                       </td>
                     </tr>
                   ) : (
-                    summarizeSeries(series, teams).map(({ serie, equipes, torcedores }) => (
-                      <tr key={serie}>
+                    series.map(serie => (
+                      <tr key={serie.id}>
                         <td data-label="Série">
-                          <span className="series-tag">{serieName(serie)}</span>
+                          <span className="series-tag">{serie.nome}</span>
                         </td>
                         <td data-label="Equipes">
                           <button
                             className="count-link"
-                            aria-label={`Ver equipes: ${serieName(serie)}`}
-                            onClick={() => navigate('equipes', serie)}
+                            aria-label={`Ver equipes: ${serie.nome}`}
+                            onClick={() => viewTeams(serie)}
                           >
-                            {equipes} <span>{equipes === 1 ? 'equipe' : 'equipes'}</span>
+                            {serie.total_equipes}{' '}
+                            <span>{serie.total_equipes === 1 ? 'equipe' : 'equipes'}</span>
                             <ArrowRight size={14} />
                           </button>
                         </td>
-                        <td data-label="Torcedores">{torcedores}</td>
+                        <td data-label="Torcedores">{serie.total_torcedores}</td>
+                        <td className="action-cell">
+                          <RowActions
+                            record={serie}
+                            onEdit={() => open('form', serie)}
+                            onDelete={() => open('delete', serie)}
+                          />
+                        </td>
                       </tr>
                     ))
                   )}
@@ -403,8 +448,8 @@ export default function App() {
                           </option>
                         ))
                       : series.map(serie => (
-                          <option key={serie} value={serie}>
-                            {serieName(serie)}
+                          <option key={serie.id} value={serie.id}>
+                            {serie.nome}
                           </option>
                         ))}
                   </select>
@@ -432,15 +477,17 @@ export default function App() {
                   )}
                   <h3>{isFan ? 'Nenhum torcedor cadastrado' : 'Nenhuma equipe cadastrada'}</h3>
                   <p>
-                    {isFan
-                      ? teams.length
-                        ? 'Adicione um torcedor e selecione sua equipe.'
-                        : 'Para começar, cadastre uma equipe. Depois, adicione os torcedores.'
-                      : 'Adicione uma equipe com nome, data de fundação e série.'}
+                    {target === 'series'
+                      ? 'Para liberar as equipes, cadastre primeiro uma série.'
+                      : target === 'equipes' && isFan
+                        ? 'Para começar, cadastre uma equipe. Depois, adicione os torcedores.'
+                        : isFan
+                          ? 'Adicione um torcedor e selecione sua equipe.'
+                          : 'Adicione uma equipe com nome, data de fundação e série.'}
                   </p>
                   <button className="secondary" onClick={create}>
                     <Plus size={17} />
-                    {isFan && teams.length ? 'Cadastrar torcedor' : 'Cadastrar equipe'}
+                    Cadastrar {texts[target].name}
                   </button>
                 </div>
               ) : (
@@ -502,7 +549,7 @@ export default function App() {
                                   {formatDate(record.data_nascimento)}
                                 </span>
                               ) : (
-                                <span className="series-tag">{serieName(record.serie)}</span>
+                                <span className="series-tag">{record.serie_nome}</span>
                               )}
                             </td>
                             <td data-label={isFan ? 'Equipe' : 'Torcedores'}>
@@ -523,24 +570,11 @@ export default function App() {
                               )}
                             </td>
                             <td className="action-cell">
-                              <div className="row-actions">
-                                <button
-                                  className="row-action"
-                                  aria-label={`Editar ${record.nome}`}
-                                  onClick={() => open('form', record)}
-                                >
-                                  <Pencil size={15} />
-                                  <span>Editar</span>
-                                </button>
-                                <button
-                                  className="row-action delete"
-                                  aria-label={`Excluir ${record.nome}`}
-                                  onClick={() => open('delete', record)}
-                                >
-                                  <Trash2 size={15} />
-                                  <span>Excluir</span>
-                                </button>
-                              </div>
+                              <RowActions
+                                record={record}
+                                onEdit={() => open('form', record)}
+                                onDelete={() => open('delete', record)}
+                              />
                             </td>
                           </tr>
                         ))
@@ -600,9 +634,13 @@ export default function App() {
                   ? 'Dados do cadastro'
                   : modal.kind === 'delete'
                     ? blockedDelete
-                      ? 'Equipe com torcedores'
-                      : `Excluir ${modalIsFan ? 'torcedor' : 'equipe'}?`
-                    : `${modal.record ? 'Editar' : modalIsFan ? 'Novo' : 'Nova'} ${modalIsFan ? 'torcedor' : 'equipe'}`}
+                      ? modalIsSeries
+                        ? 'Série com equipes'
+                        : 'Equipe com torcedores'
+                      : `Excluir ${texts[modal.entity].name}?`
+                    : modal.record
+                      ? `Editar ${texts[modal.entity].name}`
+                      : texts[modal.entity].create}
             </h2>
             <p id="modal-description" className="modal-description">
               {discarding
@@ -611,9 +649,13 @@ export default function App() {
                   ? `Cadastro #${String(modal.record.id).padStart(3, '0')}`
                   : modal.kind === 'delete'
                     ? blockedDelete
-                      ? 'Transfira ou exclua os torcedores vinculados antes de excluir esta equipe.'
+                      ? modalIsSeries
+                        ? 'Transfira ou exclua as equipes vinculadas antes de excluir esta série.'
+                        : 'Transfira ou exclua os torcedores vinculados antes de excluir esta equipe.'
                       : 'Confira o nome abaixo. A exclusão é permanente.'
-                    : 'Todos os campos são obrigatórios.'}
+                    : modalIsSeries
+                      ? 'A série ficará disponível no cadastro de equipes.'
+                      : 'Todos os campos são obrigatórios.'}
             </p>
             {discarding ? (
               <div className="modal-buttons">
@@ -669,11 +711,7 @@ export default function App() {
                           <div>
                             <dt>{modalIsFan ? 'Equipe' : 'Série'}</dt>
                             <dd>
-                              {modalIsFan
-                                ? modal.record.equipe_nome
-                                : modal.record.serie === 'Sem série'
-                                  ? 'Sem série'
-                                  : `Série ${modal.record.serie}`}
+                              {modalIsFan ? modal.record.equipe_nome : modal.record.serie_nome}
                             </dd>
                           </div>
                           {!modalIsFan && (
@@ -706,7 +744,9 @@ export default function App() {
                       <span>
                         {modalIsFan
                           ? formatCpf(modal.record.cpf)
-                          : `${modal.record.total_torcedores} torcedores vinculados`}
+                          : modalIsSeries
+                            ? `${linked} equipes vinculadas`
+                            : `${linked} torcedores vinculados`}
                       </span>
                     </div>
                     <div className="modal-buttons">
@@ -720,8 +760,13 @@ export default function App() {
                         Cancelar
                       </button>
                       {blockedDelete ? (
-                        <button className="primary" onClick={() => viewFans(modal.record)}>
-                          Ver torcedores
+                        <button
+                          className="primary"
+                          onClick={() =>
+                            modalIsSeries ? viewTeams(modal.record) : viewFans(modal.record)
+                          }
+                        >
+                          {modalIsSeries ? 'Ver equipes' : 'Ver torcedores'}
                           <ArrowRight size={16} />
                         </button>
                       ) : (
@@ -735,7 +780,7 @@ export default function App() {
                   <form onSubmit={save}>
                     <fieldset disabled={saving}>
                       <label>
-                        Nome {modalIsFan ? 'completo' : 'da equipe'}
+                        Nome {modalIsFan ? 'completo' : `da ${texts[modal.entity].name}`}
                         <input
                           data-initial-focus
                           autoFocus
@@ -743,8 +788,9 @@ export default function App() {
                           autoComplete={modalIsFan ? 'name' : 'off'}
                           value={form.nome}
                           onChange={field}
-                          minLength={2}
-                          maxLength={100}
+                          minLength={modalIsSeries ? 1 : 2}
+                          maxLength={modalIsSeries ? 50 : 100}
+                          placeholder={modalIsSeries ? 'Ex.: Série A' : undefined}
                           required
                         />
                       </label>
@@ -765,49 +811,57 @@ export default function App() {
                           <small id="cpf-hint">Informe os 11 dígitos do CPF.</small>
                         </label>
                       )}
-                      <div className={modalIsFan ? '' : 'form-columns'}>
-                        <label>
-                          {modalIsFan ? 'Data de nascimento' : 'Data de fundação'}
-                          <input
-                            type="date"
-                            min="0001-01-01"
-                            max={localToday()}
-                            name={modalIsFan ? 'data_nascimento' : 'data_fundacao'}
-                            value={modalIsFan ? form.data_nascimento : form.data_fundacao}
-                            onChange={field}
-                            required
-                          />
-                        </label>
-                        {modalIsFan ? (
+                      {!modalIsSeries && (
+                        <div className={modalIsFan ? '' : 'form-columns'}>
                           <label>
-                            Equipe
-                            <select
-                              name="equipe_id"
-                              value={form.equipe_id}
+                            {modalIsFan ? 'Data de nascimento' : 'Data de fundação'}
+                            <input
+                              type="date"
+                              min="0001-01-01"
+                              max={localToday()}
+                              name={modalIsFan ? 'data_nascimento' : 'data_fundacao'}
+                              value={modalIsFan ? form.data_nascimento : form.data_fundacao}
                               onChange={field}
                               required
-                            >
-                              <option value="">Selecione uma equipe</option>
-                              {teams.map(team => (
-                                <option key={team.id} value={team.id}>
-                                  {team.nome}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </label>
-                        ) : (
-                          <label>
-                            Série
-                            <select name="serie" value={form.serie} onChange={field} required>
-                              {series.map(serie => (
-                                <option key={serie} value={serie}>
-                                  {serieName(serie)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                      </div>
+                          {modalIsFan ? (
+                            <label>
+                              Equipe
+                              <select
+                                name="equipe_id"
+                                value={form.equipe_id}
+                                onChange={field}
+                                required
+                              >
+                                <option value="">Selecione uma equipe</option>
+                                {teams.map(team => (
+                                  <option key={team.id} value={team.id}>
+                                    {team.nome}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ) : (
+                            <label>
+                              Série
+                              <select
+                                name="serie_id"
+                                value={form.serie_id}
+                                onChange={field}
+                                required
+                              >
+                                <option value="">Selecione uma série</option>
+                                {series.map(serie => (
+                                  <option key={serie.id} value={serie.id}>
+                                    {serie.nome}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                      )}
                       <div className="modal-buttons">
                         <button className="secondary" type="button" onClick={() => close()}>
                           Cancelar
@@ -820,10 +874,8 @@ export default function App() {
                             </>
                           ) : modal.record ? (
                             'Salvar alterações'
-                          ) : modalIsFan ? (
-                            'Cadastrar torcedor'
                           ) : (
-                            'Cadastrar equipe'
+                            `Cadastrar ${texts[modal.entity].name}`
                           )}
                         </button>
                       </div>

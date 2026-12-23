@@ -235,3 +235,45 @@ test('uma lista inválida da API mostra erro recuperável sem derrubar a interfa
   await expect(page.getByRole('heading', { name: 'Torcedores', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('botão Séries mostra os totais e abre as equipes da série escolhida', async ({ page }) => {
+  const team = (id, nome, serie, total_torcedores) => ({
+    id,
+    nome,
+    serie,
+    total_torcedores,
+    data_fundacao: '1950-05-10'
+  });
+  await page.route('**/api/torcedores', route => route.fulfill({ json: [] }));
+  await page.route('**/api/equipes', route =>
+    route.fulfill({
+      json: [
+        team(1, 'Clube Um', 'B', 2),
+        team(2, 'Clube Dois', 'B', 1),
+        team(3, 'Clube Três', 'A', 4)
+      ]
+    })
+  );
+  await page.goto('/');
+  await selectPage(page, 'Séries');
+  await expect(page.getByRole('row', { name: /Série B/ })).toContainText('2 equipes');
+  await expect(page.getByRole('row', { name: /Série B/ })).toContainText('3');
+  await expect(page.getByRole('row', { name: /Série C/ })).toContainText('0 equipes');
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  );
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const button = await page
+    .getByRole('navigation')
+    .getByRole('button', { name: /^Séries/ })
+    .boundingBox();
+  expect(button.x + button.width).toBeLessThanOrEqual(320);
+  await page.setViewportSize(size);
+  await page.getByRole('button', { name: 'Ver equipes: Série B', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Equipes', exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Série', exact: true })).toHaveValue('B');
+  await expect(page.getByRole('button', { name: 'Clube Um', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clube Três', exact: true })).toHaveCount(0);
+});

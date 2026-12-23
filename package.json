@@ -13,6 +13,7 @@
     "build": "npm run build -w frontend",
     "start": "npm start -w backend",
     "db:migrate": "npm run db:migrate -w backend",
+    "pgadmin": "docker compose up -d --wait pgadmin",
     "test": "npm test --workspaces --if-present",
     "test:e2e": "playwright test",
     "format": "prettier --write .",

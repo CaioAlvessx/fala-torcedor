@@ -10,6 +10,7 @@ Desenvolvida a partir do exercício de CRUD: a interface conversa com o backend 
 - Vincular cada torcedor a uma equipe existente.
 - Buscar torcedores por nome ou CPF, buscar equipes por nome e filtrar as listas.
 - Mostrar contagem de cadastros e de torcedores por equipe.
+- Ver, no botão **Séries**, o total de equipes e torcedores de cada série e abrir as equipes daquela série.
 - Validar CPF (incluindo dígitos verificadores), datas, nomes e série.
 - Impedir CPF e nomes de equipe duplicados e exclusão de equipes vinculadas.
 - Exibir estados de carregamento, listas vazias, erros e confirmação de exclusão.
@@ -45,6 +46,14 @@ npm run dev
 ```
 
 Cadastre primeiro uma equipe, depois um torcedor. O banco começa vazio: não há dados pessoais ou cadastros fictícios automáticos. Os dados permanecem no volume `postgres_data` entre reinicializações. `docker compose stop` interrompe o banco sem remover os dados.
+
+### Ver as tabelas no pgAdmin
+
+```bash
+npm run pgadmin
+```
+
+Abra **http://localhost:5050**. O servidor **Fala Torcedor** já vem configurado, sem login. As tabelas ficam em `Databases > fala_torcedor > Schemas > public > Tables`; clique com o botão direito em uma tabela e escolha `View/Edit Data > All Rows` para ver os registros. O pgAdmin acessa o PostgreSQL do Docker Compose e só aceita conexões do próprio computador.
 
 ### Sem Docker
 

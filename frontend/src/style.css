@@ -790,10 +790,14 @@ dialog::backdrop {
   }
   .navigation {
     padding-inline: 16px;
-    gap: 28px;
+    gap: 14px;
+    justify-content: space-between;
   }
   .nav-item {
     font-size: 13px;
+  }
+  .nav-item svg {
+    display: none;
   }
   .page-heading {
     padding-bottom: 22px;

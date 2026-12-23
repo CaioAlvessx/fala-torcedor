@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  Layers,
   LoaderCircle,
   Pencil,
   Plus,
@@ -13,12 +14,18 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { api, formatCpf, formatDate, localToday, matchesSearch } from './api';
+import { api, formatCpf, formatDate, localToday, matchesSearch, summarizeSeries } from './api';
 
 const series = ['A', 'B', 'C', 'D', 'Sem série'];
 const emptyFan = { nome: '', cpf: '', data_nascimento: '', equipe_id: '' };
 const emptyTeam = { nome: '', data_fundacao: '', serie: 'A' };
-const labels = { torcedores: 'Torcedores', equipes: 'Equipes' };
+const labels = { torcedores: 'Torcedores', equipes: 'Equipes', series: 'Séries' };
+const descriptions = {
+  torcedores: 'Consulte os torcedores, atualize seus dados e organize os vínculos com as equipes.',
+  equipes: 'Mantenha os dados dos clubes e acompanhe os torcedores de cada equipe.',
+  series: 'Veja quantas equipes e torcedores há em cada série e abra a lista de equipes.'
+};
+const serieName = serie => (serie === 'Sem série' ? serie : `Série ${serie}`);
 
 function formValues(entity, record) {
   const fields = entity === 'torcedores' ? emptyFan : emptyTeam;
@@ -49,6 +56,8 @@ export default function App() {
   const detailRequest = useRef(0);
   const loadRequest = useRef(null);
   const isFan = page === 'torcedores';
+  const isTeam = page === 'equipes';
+  const isSeries = page === 'series';
   const modalIsFan = modal?.entity === 'torcedores';
   const dirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
@@ -100,10 +109,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  function navigate(next, team = '') {
+  function navigate(next, nextFilter = '') {
     setPage(next);
     setQuery('');
-    setFilter(String(team));
+    setFilter(String(nextFilter));
     setNotice('');
   }
 
@@ -247,11 +256,18 @@ export default function App() {
             <Users size={18} /> Torcedores <span>{loading || loadError ? '—' : fans.length}</span>
           </button>
           <button
-            className={!isFan ? 'nav-item active' : 'nav-item'}
-            aria-current={!isFan ? 'page' : undefined}
+            className={isTeam ? 'nav-item active' : 'nav-item'}
+            aria-current={isTeam ? 'page' : undefined}
             onClick={() => navigate('equipes')}
           >
             <Shield size={18} /> Equipes <span>{loading || loadError ? '—' : teams.length}</span>
+          </button>
+          <button
+            className={isSeries ? 'nav-item active' : 'nav-item'}
+            aria-current={isSeries ? 'page' : undefined}
+            onClick={() => navigate('series')}
+          >
+            <Layers size={18} /> Séries <span>{series.length}</span>
           </button>
         </nav>
       </div>
@@ -263,16 +279,18 @@ export default function App() {
               Cadastros <ChevronRight size={13} /> {labels[page]}
             </p>
             <h1 id="registry-title">{labels[page]}</h1>
-            <p className="page-description">
-              {isFan
-                ? 'Consulte os torcedores, atualize seus dados e organize os vínculos com as equipes.'
-                : 'Mantenha os dados dos clubes e acompanhe os torcedores de cada equipe.'}
-            </p>
+            <p className="page-description">{descriptions[page]}</p>
           </div>
-          <button className="primary" disabled={loading || !!loadError} onClick={create}>
-            <Plus size={18} />
-            {isFan ? (teams.length ? 'Novo torcedor' : 'Cadastrar primeira equipe') : 'Nova equipe'}
-          </button>
+          {!isSeries && (
+            <button className="primary" disabled={loading || !!loadError} onClick={create}>
+              <Plus size={18} />
+              {isFan
+                ? teams.length
+                  ? 'Novo torcedor'
+                  : 'Cadastrar primeira equipe'
+                : 'Nova equipe'}
+            </button>
+          )}
         </section>
 
         <div className="notice-slot" role="status">
@@ -291,11 +309,17 @@ export default function App() {
           )}
         </div>
 
-        <section className="registry" aria-label={`Lista de ${page}`} aria-busy={loading}>
+        <section
+          className="registry"
+          aria-label={`Lista de ${labels[page].toLowerCase()}`}
+          aria-busy={loading}
+        >
           <div className="registry-toolbar">
             <div className="registry-title">
               <h2>
-                {labels[page]} {isFan ? 'cadastrados' : 'cadastradas'}
+                {isSeries
+                  ? 'Equipes por série'
+                  : `${labels[page]} ${isFan ? 'cadastrados' : 'cadastradas'}`}
               </h2>
               <span>{loading || loadError ? '—' : allRecords.length}</span>
             </div>
@@ -311,6 +335,47 @@ export default function App() {
               <button className="secondary" onClick={load}>
                 Tentar novamente
               </button>
+            </div>
+          ) : isSeries ? (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Série</th>
+                    <th scope="col">Equipes</th>
+                    <th scope="col">Torcedores</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="3" className="table-message">
+                        <LoaderCircle size={20} className="spin" />
+                        Carregando séries…
+                      </td>
+                    </tr>
+                  ) : (
+                    summarizeSeries(series, teams).map(({ serie, equipes, torcedores }) => (
+                      <tr key={serie}>
+                        <td data-label="Série">
+                          <span className="series-tag">{serieName(serie)}</span>
+                        </td>
+                        <td data-label="Equipes">
+                          <button
+                            className="count-link"
+                            aria-label={`Ver equipes: ${serieName(serie)}`}
+                            onClick={() => navigate('equipes', serie)}
+                          >
+                            {equipes} <span>{equipes === 1 ? 'equipe' : 'equipes'}</span>
+                            <ArrowRight size={14} />
+                          </button>
+                        </td>
+                        <td data-label="Torcedores">{torcedores}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           ) : (
             <>
@@ -339,7 +404,7 @@ export default function App() {
                         ))
                       : series.map(serie => (
                           <option key={serie} value={serie}>
-                            {serie === 'Sem série' ? serie : `Série ${serie}`}
+                            {serieName(serie)}
                           </option>
                         ))}
                   </select>
@@ -437,11 +502,7 @@ export default function App() {
                                   {formatDate(record.data_nascimento)}
                                 </span>
                               ) : (
-                                <span className="series-tag">
-                                  {record.serie === 'Sem série'
-                                    ? record.serie
-                                    : `Série ${record.serie}`}
-                                </span>
+                                <span className="series-tag">{serieName(record.serie)}</span>
                               )}
                             </td>
                             <td data-label={isFan ? 'Equipe' : 'Torcedores'}>
@@ -740,7 +801,7 @@ export default function App() {
                             <select name="serie" value={form.serie} onChange={field} required>
                               {series.map(serie => (
                                 <option key={serie} value={serie}>
-                                  {serie === 'Sem série' ? serie : `Série ${serie}`}
+                                  {serieName(serie)}
                                 </option>
                               ))}
                             </select>
